@@ -244,6 +244,41 @@ These are intended to support searches with and without category filters.
 
 Index existence was verified locally. Performance improvements have not been benchmarked.
 
+### MongoDB Query Verification
+
+I used a separate `catalog_perf` database containing 10,000
+synthetic products to examine query execution.
+
+The diagnostic script is available at `scripts/explain-search.js`.
+
+For a search using:
+- Prefix: `alpha`
+- Category: `TOOLS`
+- Active products only
+- Page size: 2
+
+The following results were recorded using
+MongoDB `explain("executionStats")`:
+
+| Metric | Page Fetch | Count |
+|---|---:|---:|
+| Index entries examined | 2 | 572 |
+| Documents examined | 2 | 0 |
+| Execution time | 3 ms | 3 ms |
+| Winning access method | IXSCAN | IXSCAN |
+
+Both operations used the compound index
+`idx_active_category_name_id`.
+
+The page-fetch query examined only the two documents needed
+for the requested page. The count operation examined more
+index entries but did not need to fetch full documents.
+
+These are results from a single local diagnostic run,
+not production performance benchmarks. Larger datasets,
+different filters, deeper pagination, and repeated measurements
+would be needed for more comprehensive performance testing.
+
 ### Separate Backend Layers
 
 Controllers handle requests, services handle validation, and repositories handle database queries.
@@ -281,6 +316,21 @@ AI assistance (ChatGPT) was used during development for:
 - Reviewing the design decisions and documentation.
 
 The resulting application was run and checked locally using manual API tests, browser verification, and automated backend tests.
+
+### Example of AI-Assisted Verification
+
+While developing the MongoDB performance diagnostic,
+the initial AI-suggested script assumed the `stages`
+property of an explain result was always an array.
+
+Running the script produced a runtime error.
+
+I corrected the code to check `Array.isArray()` before
+calling `.find()`, reran the diagnostic, and inspected
+the resulting query plans and execution statistics.
+
+This reinforced the importance of running and validating
+AI-assisted code instead of assuming it works as provided.
 
 ## 11. Summary
 

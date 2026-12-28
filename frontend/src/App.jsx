@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import { canGoNext, getNextPage } from './pagination';
 
 const PAGE_SIZE = 2;
 
@@ -18,9 +19,17 @@ const formatPrice = (priceCents) =>
 
 function App() {
   const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState({
+    q: '',
+    category: '',
+    page: 0,
+  });
+
+  const {
+    q: debouncedQuery,
+    category,
+    page,
+  } = search;
 
   const [data, setData] = useState({
     items: [],
@@ -31,16 +40,28 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Wait until the user stops typing for 300ms.
   useEffect(() => {
+    if (query === debouncedQuery) {
+      return;
+    }
+
     const timer = setTimeout(() => {
-      setDebouncedQuery(query);
+      setSearch(prev => {
+        if (prev.q === query) {
+          return prev;
+        }
+
+        return {
+          ...prev,
+          q: query,
+          page: 0,
+        };
+      });
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, debouncedQuery]);
 
-  // Fetch products when search criteria or page changes.
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -48,6 +69,11 @@ function App() {
     async function fetchProducts() {
       setLoading(true);
       setError('');
+      setData({
+        items: [],
+        total: 0,
+        totalPages: 0,
+      });
 
       const params = new URLSearchParams({
         q: debouncedQuery,
@@ -94,12 +120,17 @@ function App() {
 
   function handleQueryChange(event) {
     setQuery(event.target.value);
-    setPage(0);
   }
 
   function handleCategoryChange(event) {
-    setCategory(event.target.value);
-    setPage(0);
+    const selectedCategory = event.target.value;
+
+    setSearch(prev => ({
+      ...prev,
+      q: query,
+      category: selectedCategory,
+      page: 0,
+    }));
   }
 
   const waitingForDebounce = query !== debouncedQuery;
@@ -155,11 +186,15 @@ function App() {
           <div className="d-flex justify-content-between mb-3">
             <h2 className="h5 mb-0">Products</h2>
             <span className="text-secondary">
-            {busy ? 'Searching...' : `${data.total} results`}
+            {busy
+                ? 'Searching...'
+                : error
+                    ? 'Search failed'
+                    : `${data.total} results`}
           </span>
           </div>
 
-          {error && (
+          {!busy && error && (
               <div className="alert alert-danger" role="alert">
                 {error}
               </div>
@@ -207,7 +242,12 @@ function App() {
                 <button
                     className="btn btn-outline-primary"
                     disabled={busy || page === 0}
-                    onClick={() => setPage((p) => p - 1)}
+                    onClick={() =>
+                        setSearch(prev => ({
+                          ...prev,
+                          page: Math.max(0, prev.page - 1),
+                        }))
+                    }
                 >
                   Previous
                 </button>
@@ -220,10 +260,18 @@ function App() {
                     className="btn btn-outline-primary"
                     disabled={
                         busy ||
-                        data.totalPages === 0 ||
-                        page >= data.totalPages - 1
+                        !!error ||
+                        !canGoNext(page, data.totalPages)
                     }
-                    onClick={() => setPage((p) => p + 1)}
+                    onClick={() =>
+                        setSearch(prev => ({
+                          ...prev,
+                          page: getNextPage(
+                              prev.page,
+                              data.totalPages
+                          ),
+                        }))
+                    }
                 >
                   Next
                 </button>
